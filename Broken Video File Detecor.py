@@ -143,7 +143,7 @@ def is_video_file(file_path):
 
 
 def is_video_file_broken(file_path):
-    string = f"Scanning directory... Checking if video is broken: \n{os.path.basename(file_path).split('/')[-1]}"
+    string = f"Scanning directory... Checking if video is broken: {os.path.basename(file_path).split('/')[-1]}"
 
     update_status_label(string)
     log(string)
