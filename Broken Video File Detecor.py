@@ -142,7 +142,7 @@ def is_video_file(file_path):
     return mime_type in video_mime_types
 
 
-async def is_video_file_broken(file_path):
+def is_video_file_broken(file_path):
     string = f"Scanning directory... Checking if video is broken: \n{os.path.basename(file_path).split('/')[-1]}"
 
     update_status_label(string)
@@ -168,10 +168,10 @@ async def background_task():
 
 def browse_directory():
     log("Browsing directory.")
-    asyncio.run_coroutine_threadsafe(scan_directory(), asyncio.get_event_loop())
+    scan_directory()
 
 
-async def scan_directory():
+def scan_directory():
     global current_directory
     directory_path = filedialog.askdirectory()
     if directory_path:
