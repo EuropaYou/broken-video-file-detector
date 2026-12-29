@@ -99,7 +99,7 @@ def toggle_dark_light_mode():
     dark_mode = not dark_mode
     log(f"Toggled dark mode {dark_mode}")
     bg_color = DARK_MODE_BG if dark_mode else LIGHT_MODE_BG
-    bg_button_color = BUTTON_BG if dark_mode else BUTTON_BG
+    bg_button_color = BUTTON_BG
     bg_listbox_color = DARK_MODE_LISTBOX_BG if dark_mode else LIGHT_MODE_BG
     bg_scrollbar_color = DARK_MODE_LISTBOX_BG if dark_mode else LIGHT_MODE_BG
     fg_color = DARK_MODE_FG if dark_mode else LIGHT_MODE_FG
