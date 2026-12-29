@@ -16,6 +16,7 @@ recursive_search = False
 cache_search = True
 current_directory = None
 cache_file = "broken_video_files_cache.pkl"
+re_scan = False
 logging.basicConfig(
     filename="broken_video_detector.log",
     level=logging.INFO,
@@ -299,7 +300,6 @@ def delete_all_files():
 
 def rescan_directory():
     global re_scan
-    re_scan = True
     if current_directory:
         update_status_label("Scanning directory...")
         log("Scanning directory...")
@@ -307,6 +307,7 @@ def rescan_directory():
             current_directory, recursive_search, cache_search
         )
         update_listbox(broken_files)
+        re_scan = True
         update_status_label("Scan complete.")
         log("Scan complete.")
 
@@ -330,104 +331,108 @@ def exit_program():
     thread.join()
 
 
-check_for_updates(BVFD_VERSION)
-loop = asyncio.get_event_loop()
-thread = threading.Thread(target=loop.run_forever)
-thread.start()
-loop.create_task(background_task())
+if __name__ == "__main__":
+    check_for_updates(BVFD_VERSION)
+    loop = asyncio.get_event_loop()
+    thread = threading.Thread(target=loop.run_forever)
+    thread.start()
+    loop.create_task(background_task())
 
+    root = tk.Tk()
+    root.config(bg="#2b2b2b")
+    root.geometry("560x420")
+    root.title("Broken Video File Detector")
+    root.bind("<Delete>", delete_selected_file)
+    root.bind("<Control-Delete>", delete_all_files)
 
-root = tk.Tk()
-root.config(bg="#2b2b2b")
-root.geometry("560x420")
-root.title("Broken Video File Detector")
-root.bind("<Delete>", delete_selected_file)
-root.bind("<Control-Delete>", delete_all_files)
+    label = tk.Label(
+        root,
+        text="Select a directory to check for broken video files:",
+        bg="#2b2b2b",
+        fg="white",
+        font="Helvetica 10",
+        padx=10,
+        pady=5,
+    )
+    label.pack()
 
-label = tk.Label(
-    root,
-    text="Select a directory to check for broken video files:",
-    bg="#2b2b2b",
-    fg="white",
-    font="Helvetica 10",
-    padx=10,
-    pady=5,
-)
-label.pack()
+    frame = tk.Frame(root, bg="#2b2b2b")
+    frame.pack()
 
-frame = tk.Frame(root, bg="#2b2b2b")
-frame.pack()
+    browse_button = tk.Button(
+        frame,
+        text="Browse",
+        command=lambda: browse_directory(),
+        bg="#1c72b0",
+        fg="white",
+    )
+    browse_button.pack(side=tk.LEFT, padx=10, pady=5)
 
-browse_button = tk.Button(
-    frame, text="Browse", command=lambda: browse_directory(), bg="#1c72b0", fg="white"
-)
-browse_button.pack(side=tk.LEFT, padx=10, pady=5)
+    rescan_button = tk.Button(
+        frame, text="Scan", command=lambda: rescan_directory(), bg="#1c72b0", fg="white"
+    )
+    rescan_button.pack(side=tk.LEFT, padx=10, pady=5)
 
-rescan_button = tk.Button(
-    frame, text="Scan", command=lambda: rescan_directory(), bg="#1c72b0", fg="white"
-)
-rescan_button.pack(side=tk.LEFT, padx=10, pady=5)
+    recursive_button = tk.Button(
+        frame,
+        text="Recursive: Off",
+        command=toggle_recursive_search,
+        bg="#1c72b0",
+        fg="white",
+    )
+    recursive_button.pack(side=tk.LEFT, padx=10, pady=5)
 
-recursive_button = tk.Button(
-    frame,
-    text="Recursive: Off",
-    command=toggle_recursive_search,
-    bg="#1c72b0",
-    fg="white",
-)
-recursive_button.pack(side=tk.LEFT, padx=10, pady=5)
+    cache_button = tk.Button(
+        frame, text="Cache: On", command=toggle_cache_search, bg="#1c72b0", fg="white"
+    )
+    cache_button.pack(side=tk.LEFT, padx=10, pady=5)
 
-cache_button = tk.Button(
-    frame, text="Cache: On", command=toggle_cache_search, bg="#1c72b0", fg="white"
-)
-cache_button.pack(side=tk.LEFT, padx=10, pady=5)
+    frame3 = tk.Frame(root)
+    frame3.pack(fill=tk.BOTH, expand=1)
 
-frame3 = tk.Frame(root)
-frame3.pack(fill=tk.BOTH, expand=1)
+    listbox = tk.Listbox(frame3, bg="#3d3d3d", fg="white")
+    listbox.pack(padx=1, pady=1, expand=True, fill=tk.BOTH, side=tk.LEFT)
 
-listbox = tk.Listbox(frame3, bg="#3d3d3d", fg="white")
-listbox.pack(padx=1, pady=1, expand=True, fill=tk.BOTH, side=tk.LEFT)
+    yscrollbar = tk.Scrollbar(
+        frame3, orient="vertical", command=listbox.yview, bg="#717171"
+    )
+    yscrollbar.pack(side=tk.RIGHT, fill="both")
+    xscrollbar = tk.Scrollbar(
+        root, orient="horizontal", command=listbox.xview, bg="#717171"
+    )
+    xscrollbar.pack(fill="both")
 
-yscrollbar = tk.Scrollbar(
-    frame3, orient="vertical", command=listbox.yview, bg="#717171"
-)
-yscrollbar.pack(side=tk.RIGHT, fill="both")
-xscrollbar = tk.Scrollbar(
-    root, orient="horizontal", command=listbox.xview, bg="#717171"
-)
-xscrollbar.pack(fill="both")
+    frame1 = tk.Frame(root, bg="#2b2b2b")
+    frame1.pack()
 
-frame1 = tk.Frame(root, bg="#2b2b2b")
-frame1.pack()
+    delete_button = tk.Button(
+        frame1,
+        text="Delete Selected",
+        command=delete_selected_file,
+        bg="#1c72b0",
+        fg="white",
+    )
+    delete_button.pack(side=tk.LEFT, padx=10, pady=5)
 
-delete_button = tk.Button(
-    frame1,
-    text="Delete Selected",
-    command=delete_selected_file,
-    bg="#1c72b0",
-    fg="white",
-)
-delete_button.pack(side=tk.LEFT, padx=10, pady=5)
+    delete_all_button = tk.Button(
+        frame1, text="Delete All", command=delete_all_files, bg="#1c72b0", fg="white"
+    )
+    delete_all_button.pack(side=tk.LEFT, padx=10, pady=5)
 
-delete_all_button = tk.Button(
-    frame1, text="Delete All", command=delete_all_files, bg="#1c72b0", fg="white"
-)
-delete_all_button.pack(side=tk.LEFT, padx=10, pady=5)
+    status_label = tk.Label(
+        root, text="Idle", fg="white", bg="#2b2b2b", font="Helvetica 10 bold"
+    )
+    status_label.pack()
 
-status_label = tk.Label(
-    root, text="Idle", fg="white", bg="#2b2b2b", font="Helvetica 10 bold"
-)
-status_label.pack()
+    dark_light_button = tk.Button(
+        frame,
+        text="Dark/Light Mode",
+        command=toggle_dark_light_mode,
+        bg="#1c72b0",
+        fg="white",
+    )
+    dark_light_button.pack(side=tk.LEFT, padx=10, pady=5)
 
-dark_light_button = tk.Button(
-    frame,
-    text="Dark/Light Mode",
-    command=toggle_dark_light_mode,
-    bg="#1c72b0",
-    fg="white",
-)
-dark_light_button.pack(side=tk.LEFT, padx=10, pady=5)
-
-re_scan = False
-root.protocol("WM_DELETE_WINDOW", exit_program)
-root.mainloop()
+    re_scan = False
+    root.protocol("WM_DELETE_WINDOW", exit_program)
+    root.mainloop()
