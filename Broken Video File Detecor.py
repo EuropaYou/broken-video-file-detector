@@ -10,10 +10,10 @@ import logging
 import requests
 import sys
 import datetime
+import json
 
 
 recursive_search = False
-cache_search = True
 current_directory = None
 cache_file = "broken_video_files_cache.pkl"
 re_scan = False
@@ -58,6 +58,22 @@ else:
 task_queue = asyncio.Queue()
 
 dark_mode = True
+cache = True
+settings_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bvfd_settings.json")
+try:
+    with open(settings_file) as f:
+        jfile = json.load(f)
+        dark_mode = jfile.get("dark_mode", True)
+        cache = jfile.get("use_cache", True)
+        recursive_search = jfile.get("recursive", False)
+        saved_dir = jfile.get("directory")
+        if saved_dir and os.path.isdir(saved_dir):
+            current_directory = saved_dir
+except Exception:
+    pass
+start_dark_mode = dark_mode
+cache_search = cache
+
 LIGHT_MODE_BG = "#FFFFFF"
 DARK_MODE_BG = "#2b2b2b"
 LIGHT_MODE_BUTTON_BG = "#898989"
@@ -99,6 +115,7 @@ def toggle_dark_light_mode():
     global dark_mode
     dark_mode = not dark_mode
     log(f"Toggled dark mode {dark_mode}")
+    save_settings()
     bg_color = DARK_MODE_BG if dark_mode else LIGHT_MODE_BG
     bg_button_color = BUTTON_BG
     bg_listbox_color = DARK_MODE_LISTBOX_BG if dark_mode else LIGHT_MODE_BG
@@ -178,18 +195,34 @@ def scan_directory():
     if directory_path:
         current_directory = directory_path
         log(f"Selected directory: {current_directory}")
+        save_settings()
 
 
 def toggle_recursive_search():
     global recursive_search
     recursive_search = not recursive_search
+    save_settings()
     recursive_button.config(text="Recursive: " + ("On" if recursive_search else "Off"))
     log("Toggled Recursive Search " + ("On" if recursive_search else "Off"))
+
+
+def save_settings():
+    with open(settings_file, "w") as f:
+        json.dump(
+            {
+                "dark_mode": dark_mode,
+                "use_cache": cache_search,
+                "recursive": recursive_search,
+                "directory": current_directory,
+            },
+            f,
+        )
 
 
 def toggle_cache_search():
     global cache_search
     cache_search = not cache_search
+    save_settings()
     cache_button.config(text="Cache: " + ("On" if cache_search else "Off"))
     log("Toggled Cache " + ("On" if cache_search else "Off"))
 
@@ -341,6 +374,8 @@ if __name__ == "__main__":
     root = tk.Tk()
     root.config(bg="#2b2b2b")
     root.geometry("560x420")
+    root.minsize(560, 420)
+    root.resizable(True, True)
     root.title("Broken Video File Detector")
     root.bind("<Delete>", delete_selected_file)
     root.bind("<Control-Delete>", delete_all_files)
@@ -435,4 +470,11 @@ if __name__ == "__main__":
 
     re_scan = False
     root.protocol("WM_DELETE_WINDOW", exit_program)
+    if not start_dark_mode:
+        dark_mode = True
+        toggle_dark_light_mode()
+    recursive_button.config(text="Recursive: " + ("On" if recursive_search else "Off"))
+    cache_button.config(text="Cache: " + ("On" if cache_search else "Off"))
+    if current_directory:
+        update_status_label(f"Directory: {current_directory}")
     root.mainloop()
