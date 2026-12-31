@@ -1,7 +1,7 @@
 import os
 import mimetypes
 import tkinter as tk
-from tkinter import filedialog, messagebox
+from tkinter import filedialog, messagebox, ttk
 import moviepy
 import joblib
 import asyncio
@@ -10,12 +10,13 @@ import logging
 import requests
 import sys
 import datetime
+import json
 
 
 recursive_search = False
-cache_search = True
 current_directory = None
 cache_file = "broken_video_files_cache.pkl"
+re_scan = False
 logging.basicConfig(
     filename="broken_video_detector.log",
     level=logging.INFO,
@@ -57,6 +58,24 @@ else:
 task_queue = asyncio.Queue()
 
 dark_mode = True
+cache = True
+settings_file = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "bvfd_settings.json"
+)
+try:
+    with open(settings_file) as f:
+        jfile = json.load(f)
+        dark_mode = jfile.get("dark_mode", True)
+        cache = jfile.get("use_cache", True)
+        recursive_search = jfile.get("recursive", False)
+        saved_dir = jfile.get("directory")
+        if saved_dir and os.path.isdir(saved_dir):
+            current_directory = saved_dir
+except Exception:
+    pass
+start_dark_mode = dark_mode
+cache_search = cache
+
 LIGHT_MODE_BG = "#FFFFFF"
 DARK_MODE_BG = "#2b2b2b"
 LIGHT_MODE_BUTTON_BG = "#898989"
@@ -67,7 +86,7 @@ DARK_MODE_SCROLLBAR_BG = "#717171"
 LIGHT_MODE_FG = "black"
 DARK_MODE_FG = "#FFFFFF"
 BUTTON_BG = "#1c72b0"
-BVFD_VERSION = "v0.5.0-beta"
+BVFD_VERSION = "v0.6.0-beta"
 
 
 def check_for_updates(current_version):
@@ -98,8 +117,9 @@ def toggle_dark_light_mode():
     global dark_mode
     dark_mode = not dark_mode
     log(f"Toggled dark mode {dark_mode}")
+    save_settings()
     bg_color = DARK_MODE_BG if dark_mode else LIGHT_MODE_BG
-    bg_button_color = BUTTON_BG if dark_mode else BUTTON_BG
+    bg_button_color = BUTTON_BG
     bg_listbox_color = DARK_MODE_LISTBOX_BG if dark_mode else LIGHT_MODE_BG
     bg_scrollbar_color = DARK_MODE_LISTBOX_BG if dark_mode else LIGHT_MODE_BG
     fg_color = DARK_MODE_FG if dark_mode else LIGHT_MODE_FG
@@ -107,21 +127,11 @@ def toggle_dark_light_mode():
     label_color_r = "white"
 
     root.config(bg=bg_color)
-    label.config(bg=bg_color, fg=fg_color)
-    frame.config(bg=bg_color)
-    browse_button.config(bg=bg_button_color, fg=label_color_r)
-    rescan_button.config(bg=bg_button_color, fg=label_color_r)
-    recursive_button.config(bg=bg_button_color, fg=label_color_r)
-    cache_button.config(bg=bg_button_color, fg=label_color_r)
-    frame3.config(bg=bg_color)
+    style.configure("TFrame", background=bg_color)
+    style.configure("TLabel", background=bg_color, foreground=label_color)
+    style.configure("TButton", background=bg_button_color, foreground=label_color_r)
+    style.configure("TScrollbar", background=bg_scrollbar_color)
     listbox.config(bg=bg_listbox_color, fg=label_color)
-    dark_light_button.config(bg=bg_button_color, fg=label_color_r)
-    yscrollbar.config(bg=bg_scrollbar_color)
-    xscrollbar.config(bg=bg_scrollbar_color)
-    frame1.config(bg=bg_color)
-    delete_button.config(bg=bg_button_color, fg=label_color_r)
-    delete_all_button.config(bg=bg_button_color, fg=label_color_r)
-    status_label.config(bg=bg_color, fg=label_color)
 
 
 def is_video_file(file_path):
@@ -142,8 +152,8 @@ def is_video_file(file_path):
     return mime_type in video_mime_types
 
 
-async def is_video_file_broken(file_path):
-    string = f"Scanning directory... Checking if video is broken: \n{os.path.basename(file_path).split('/')[-1]}"
+def is_video_file_broken(file_path):
+    string = f"Scanning directory... Checking if video is broken: {os.path.basename(file_path).split('/')[-1]}"
 
     update_status_label(string)
     log(string)
@@ -168,27 +178,43 @@ async def background_task():
 
 def browse_directory():
     log("Browsing directory.")
-    asyncio.run_coroutine_threadsafe(scan_directory(), asyncio.get_event_loop())
+    scan_directory()
 
 
-async def scan_directory():
+def scan_directory():
     global current_directory
     directory_path = filedialog.askdirectory()
     if directory_path:
         current_directory = directory_path
         log(f"Selected directory: {current_directory}")
+        save_settings()
 
 
 def toggle_recursive_search():
     global recursive_search
     recursive_search = not recursive_search
+    save_settings()
     recursive_button.config(text="Recursive: " + ("On" if recursive_search else "Off"))
     log("Toggled Recursive Search " + ("On" if recursive_search else "Off"))
+
+
+def save_settings():
+    with open(settings_file, "w") as f:
+        json.dump(
+            {
+                "dark_mode": dark_mode,
+                "use_cache": cache_search,
+                "recursive": recursive_search,
+                "directory": current_directory,
+            },
+            f,
+        )
 
 
 def toggle_cache_search():
     global cache_search
     cache_search = not cache_search
+    save_settings()
     cache_button.config(text="Cache: " + ("On" if cache_search else "Off"))
     log("Toggled Cache " + ("On" if cache_search else "Off"))
 
@@ -299,7 +325,6 @@ def delete_all_files():
 
 def rescan_directory():
     global re_scan
-    re_scan = True
     if current_directory:
         update_status_label("Scanning directory...")
         log("Scanning directory...")
@@ -307,6 +332,7 @@ def rescan_directory():
             current_directory, recursive_search, cache_search
         )
         update_listbox(broken_files)
+        re_scan = True
         update_status_label("Scan complete.")
         log("Scan complete.")
 
@@ -330,104 +356,96 @@ def exit_program():
     thread.join()
 
 
-check_for_updates(BVFD_VERSION)
-loop = asyncio.get_event_loop()
-thread = threading.Thread(target=loop.run_forever)
-thread.start()
-loop.create_task(background_task())
+if __name__ == "__main__":
+    check_for_updates(BVFD_VERSION)
+    loop = asyncio.get_event_loop()
+    thread = threading.Thread(target=loop.run_forever)
+    thread.start()
+    loop.create_task(background_task())
 
+    root = tk.Tk()
+    root.config(bg="#2b2b2b")
+    root.geometry("560x420")
+    root.minsize(560, 420)
+    root.resizable(True, True)
+    root.title("Broken Video File Detector")
+    style = ttk.Style()
+    style.theme_use("clam")
+    style.map("TButton", background=[("active", "#2a8ad4")])
+    root.bind("<Delete>", lambda e: delete_selected_file())
+    root.bind("<Control-Delete>", lambda e: delete_all_files())
 
-root = tk.Tk()
-root.config(bg="#2b2b2b")
-root.geometry("560x420")
-root.title("Broken Video File Detector")
-root.bind("<Delete>", delete_selected_file)
-root.bind("<Control-Delete>", delete_all_files)
+    label = ttk.Label(
+        root,
+        text="Select a directory to check for broken video files:",
+        font="Helvetica 10",
+        padding=(10, 5),
+    )
+    label.pack()
 
-label = tk.Label(
-    root,
-    text="Select a directory to check for broken video files:",
-    bg="#2b2b2b",
-    fg="white",
-    font="Helvetica 10",
-    padx=10,
-    pady=5,
-)
-label.pack()
+    frame = ttk.Frame(root)
+    frame.pack()
 
-frame = tk.Frame(root, bg="#2b2b2b")
-frame.pack()
+    browse_button = ttk.Button(
+        frame,
+        text="Browse",
+        command=lambda: browse_directory(),
+    )
+    browse_button.pack(side=tk.LEFT, padx=10, pady=5)
 
-browse_button = tk.Button(
-    frame, text="Browse", command=lambda: browse_directory(), bg="#1c72b0", fg="white"
-)
-browse_button.pack(side=tk.LEFT, padx=10, pady=5)
+    rescan_button = ttk.Button(frame, text="Scan", command=lambda: rescan_directory())
+    rescan_button.pack(side=tk.LEFT, padx=10, pady=5)
 
-rescan_button = tk.Button(
-    frame, text="Scan", command=lambda: rescan_directory(), bg="#1c72b0", fg="white"
-)
-rescan_button.pack(side=tk.LEFT, padx=10, pady=5)
+    recursive_button = ttk.Button(
+        frame,
+        text="Recursive: Off",
+        command=toggle_recursive_search,
+    )
+    recursive_button.pack(side=tk.LEFT, padx=10, pady=5)
 
-recursive_button = tk.Button(
-    frame,
-    text="Recursive: Off",
-    command=toggle_recursive_search,
-    bg="#1c72b0",
-    fg="white",
-)
-recursive_button.pack(side=tk.LEFT, padx=10, pady=5)
+    cache_button = ttk.Button(frame, text="Cache: On", command=toggle_cache_search)
+    cache_button.pack(side=tk.LEFT, padx=10, pady=5)
 
-cache_button = tk.Button(
-    frame, text="Cache: On", command=toggle_cache_search, bg="#1c72b0", fg="white"
-)
-cache_button.pack(side=tk.LEFT, padx=10, pady=5)
+    frame3 = ttk.Frame(root)
+    frame3.pack(fill=tk.BOTH, expand=1)
 
-frame3 = tk.Frame(root)
-frame3.pack(fill=tk.BOTH, expand=1)
+    listbox = tk.Listbox(frame3, bg="#3d3d3d", fg="white")
+    listbox.pack(padx=1, pady=1, expand=True, fill=tk.BOTH, side=tk.LEFT)
 
-listbox = tk.Listbox(frame3, bg="#3d3d3d", fg="white")
-listbox.pack(padx=1, pady=1, expand=True, fill=tk.BOTH, side=tk.LEFT)
+    yscrollbar = ttk.Scrollbar(frame3, orient="vertical", command=listbox.yview)
+    yscrollbar.pack(side=tk.RIGHT, fill="both")
+    xscrollbar = ttk.Scrollbar(root, orient="horizontal", command=listbox.xview)
+    xscrollbar.pack(fill="both")
 
-yscrollbar = tk.Scrollbar(
-    frame3, orient="vertical", command=listbox.yview, bg="#717171"
-)
-yscrollbar.pack(side=tk.RIGHT, fill="both")
-xscrollbar = tk.Scrollbar(
-    root, orient="horizontal", command=listbox.xview, bg="#717171"
-)
-xscrollbar.pack(fill="both")
+    frame1 = ttk.Frame(root)
+    frame1.pack()
 
-frame1 = tk.Frame(root, bg="#2b2b2b")
-frame1.pack()
+    delete_button = ttk.Button(
+        frame1,
+        text="Delete Selected",
+        command=delete_selected_file,
+    )
+    delete_button.pack(side=tk.LEFT, padx=10, pady=5)
 
-delete_button = tk.Button(
-    frame1,
-    text="Delete Selected",
-    command=delete_selected_file,
-    bg="#1c72b0",
-    fg="white",
-)
-delete_button.pack(side=tk.LEFT, padx=10, pady=5)
+    delete_all_button = ttk.Button(frame1, text="Delete All", command=delete_all_files)
+    delete_all_button.pack(side=tk.LEFT, padx=10, pady=5)
 
-delete_all_button = tk.Button(
-    frame1, text="Delete All", command=delete_all_files, bg="#1c72b0", fg="white"
-)
-delete_all_button.pack(side=tk.LEFT, padx=10, pady=5)
+    status_label = ttk.Label(root, text="Idle", font="Helvetica 10 bold")
+    status_label.pack()
 
-status_label = tk.Label(
-    root, text="Idle", fg="white", bg="#2b2b2b", font="Helvetica 10 bold"
-)
-status_label.pack()
+    dark_light_button = ttk.Button(
+        frame,
+        text="Dark/Light Mode",
+        command=toggle_dark_light_mode,
+    )
+    dark_light_button.pack(side=tk.LEFT, padx=10, pady=5)
 
-dark_light_button = tk.Button(
-    frame,
-    text="Dark/Light Mode",
-    command=toggle_dark_light_mode,
-    bg="#1c72b0",
-    fg="white",
-)
-dark_light_button.pack(side=tk.LEFT, padx=10, pady=5)
-
-re_scan = False
-root.protocol("WM_DELETE_WINDOW", exit_program)
-root.mainloop()
+    re_scan = False
+    root.protocol("WM_DELETE_WINDOW", exit_program)
+    dark_mode = not dark_mode
+    toggle_dark_light_mode()
+    recursive_button.config(text="Recursive: " + ("On" if recursive_search else "Off"))
+    cache_button.config(text="Cache: " + ("On" if cache_search else "Off"))
+    if current_directory:
+        update_status_label(f"Directory: {current_directory}")
+    root.mainloop()

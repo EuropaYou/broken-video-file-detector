@@ -39,9 +39,9 @@ Python 3.x
  
 Tkinter (included with most Python installations)
 
-moviepy library (pip install moviepy)
+moviepy (pip install moviepy)
 
-joblib library (pip install joblib)
+joblib (pip install joblib)
 
 ## Usage
 
